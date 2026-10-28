@@ -45,7 +45,7 @@ function publicState() {
     paymentCount: counted.length,
     // Verdeckt = keine Rangliste rausschicken, damit niemand per Dev-Tools spickt.
     standings: s.revealed ? standings : null,
-    tableCount: s.tables.length,
+    tables: s.tables,
     happyHour: happyHour && { start: happyHour.start, end: happyHour.end, multiplier: happyHour.multiplier },
     underdog: underdog && { multiplier: underdog.multiplier },
     serverTime: now,
@@ -123,6 +123,8 @@ function addPayments(incoming) {
 
 app.use(express.json());
 app.use(express.static(path.join(ROOT, 'public')));
+// Three.js lokal ausliefern, damit die Leinwand auch ohne Internet im Saal läuft
+app.use('/vendor/three', express.static(path.join(ROOT, 'node_modules', 'three')));
 
 app.get('/api/state', (_req, res) => res.json(publicState()));
 

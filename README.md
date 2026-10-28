@@ -1,12 +1,13 @@
 # 💍 Die große Tischwette
 
 Live-Rangliste für die Hochzeit: Gäste überweisen per PayPal und schreiben ihre
-Tischnummer in den Verwendungszweck. Auf dem Beamer sieht man in Echtzeit, welcher
-Tisch vorne liegt, mit Animationen, Konfetti und Führungswechsel-Ansagen.
+Tischnummer in den Verwendungszweck. Auf dem Beamer ist der Saal in 3D zu sehen:
+Auf jedem Tisch steht eine Kerze, die mit jeder Überweisung wächst und beim ersten
+Euro angezündet wird. Der führende Tisch bekommt eine goldene Kerze.
 
 Alle Spielmechaniken sind **offen sichtbar**. Joker, Happy Hour und Underdog-Boost
-erscheinen auf der Leinwand, und jede Zeile zeigt neben den Punkten auch die
-tatsächlich überwiesenen Euro.
+erscheinen auf der Leinwand. Weichen die Punkte eines Tisches von den überwiesenen
+Euro ab, stehen die echten Euro direkt darunter.
 
 ## Schnellstart (lokal, ohne PayPal)
 
@@ -16,7 +17,7 @@ cp .env.example .env   # ADMIN_TOKEN anpassen
 npm start
 ```
 
-- Leinwand: <http://localhost:3000/> (im Browser auf Vollbild mit F11)
+- Leinwand: <http://localhost:3000/> (im Browser auf Vollbild mit F11), helle Variante: <http://localhost:3000/?theme=light>
 - Admin: <http://localhost:3000/admin.html>
 
 Testzahlungen kannst du im Admin unter „Testzahlung“ eingeben oder automatisch
@@ -30,15 +31,17 @@ npm run simulate -- 20 2
 
 | Admin-Aktion | Auf der Leinwand |
 | --- | --- |
-| **Joker** vergeben (auch negativ) | Ansage „🃏 Joker! +50 Punkte für Tisch 3 – Grund“, Badge am Balken |
-| **Happy Hour** (Minuten, Faktor) | Pulsierendes Banner mit Countdown, Zahlungen zählen x-fach |
-| **Underdog-Boost** | Hinweis-Pille, der letzte Platz zählt x-fach |
-| Rangliste **verdecken / aufdecken** | Vorhang, beim Aufdecken 3-2-1-Trommelwirbel, Konfetti, Ansage des Führenden |
+| **Joker** vergeben (auch negativ) | Ansage „Joker vom Brautpaar · +50 für Tisch 3“, Kamera fährt zum Tisch |
+| **Happy Hour** (Minuten, Faktor) | Dezente Anzeige mit Countdown oben, Zahlungen zählen x-fach |
+| **Underdog-Boost** | Dezente Anzeige oben, der letzte Platz zählt x-fach |
+| Rangliste **verdecken / aufdecken** | Saal verschwimmt, beim Aufdecken 3-2-1, dann wachsen die Kerzen vom letzten bis zum ersten Platz |
 | Zahlung **zuordnen** | Zahlungen ohne erkennbare Tischnummer landen unter „Ohne Tischnummer“ |
 | **Tische** benennen | z. B. `7: Die Trauzeugen` |
 
-Außerdem automatisch: Balken-Animation bei jeder Zahlung, Krone für den
-Führenden und Konfetti mit Ansage bei jedem Führungswechsel.
+Außerdem automatisch: Bei jeder Zahlung breitet sich ein Lichtring auf dem Tisch
+aus und Funken steigen auf. Bei einem Führungswechsel fährt die Kamera zum neuen
+Spitzenreiter, mit Ansage. Unten rechts stehen die Top 3 als Text, gut lesbar
+auch von weit hinten.
 
 Happy Hour und Underdog-Boost richten sich nach dem **Zeitpunkt der Überweisung**,
 nicht nach dem Eingang beim Server. Verzögert abgerufene PayPal-Zahlungen werden
@@ -72,7 +75,9 @@ Wichtig vorab:
 - `src/parseTable.js`: Tischnummer aus dem Verwendungszweck
 - `src/paypal.js`: Abruf über die PayPal Transaction Search API
 - `data/state.json`: Persistenter Zustand, übersteht Neustarts
-- `public/`: Leinwand (`index.html`) und Admin (`admin.html`) ohne Build-Schritt
+- `public/`: Leinwand (`index.html`, Three.js) und Admin (`admin.html`) ohne Build-Schritt.
+  Three.js kommt aus `node_modules` und wird unter `/vendor/three` ausgeliefert, damit es
+  auch ohne Internet im Saal läuft. Ohne WebGL zeigt die Leinwand eine einfache Liste.
 
 ```bash
 npm test

@@ -3,68 +3,62 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Die große Tischwette</title>
+  <title>Tischwette</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="screen.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/build/three.module.min.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
-  <div class="aurora" aria-hidden="true">
-    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
-  </div>
-  <div class="grain" aria-hidden="true"></div>
-  <canvas id="confetti"></canvas>
+  <div id="stage"></div>
 
-  <header>
-    <div class="brand">
-      <div class="live"><span class="dot"></span>Live · Hochzeit</div>
-      <h1>Die große <em>Tischwette</em></h1>
-    </div>
+  <div class="ui">
+    <header>
+      <div class="brand">
+        <div class="eyebrow"><span class="live-dot"></span>Live</div>
+        <div class="title">Tischwette</div>
+      </div>
+      <div class="total">
+        <div class="total-value"><span id="total">0</span><span class="unit"> €</span></div>
+        <div class="caption">für das Brautpaar · <span id="count">0</span> Überweisungen</div>
+      </div>
+    </header>
 
-    <div id="spotlight" class="glass spotlight hidden">
-      <div class="spot-chip"></div>
-      <div>
-        <div class="spot-label">👑 In Führung</div>
-        <div class="spot-name"></div>
+    <div class="modifiers">
+      <div id="happy-hour" class="chip hidden">
+        <span>Happy Hour</span><span class="sep"></span><span><b id="hh-mult">2</b>× pro Euro</span><span class="sep"></span><span id="hh-countdown">10:00</span>
+        <i class="chip-progress"><i id="hh-progress"></i></i>
+      </div>
+      <div id="underdog" class="chip hidden">
+        <span>Underdog</span><span class="sep"></span><span>letzter Platz <b id="ud-mult">1,5</b>×</span>
       </div>
     </div>
 
-    <div class="glass total">
-      <div class="stat-label">Fürs Brautpaar</div>
-      <div class="total-value"><span id="total">0</span><span class="unit">€</span></div>
-      <div class="stat-sub"><span id="count">0</span> Überweisungen</div>
-    </div>
-  </header>
-
-  <div class="status-bar">
-    <div id="happy-hour" class="hh hidden">
-      <span class="hh-icon">⚡</span>
-      <span class="hh-text">Happy Hour · jeder Euro zählt <b id="hh-mult">2</b>×</span>
-      <span class="hh-time" id="hh-countdown">10:00</span>
-      <span class="hh-progress"><span id="hh-progress"></span></span>
-    </div>
-    <div id="underdog" class="pill hidden"><span>🐢 Underdog-Boost · der letzte Platz zählt <b id="ud-mult">1,5</b>×</span></div>
+    <footer>
+      <div class="hint" id="hint"></div>
+      <ol id="ranking"></ol>
+    </footer>
   </div>
 
-  <main id="board"></main>
+  <div id="ticker" class="ticker"></div>
 
-  <footer>
-    <div id="ticker"></div>
-    <div class="glass hint"><span class="hint-icon">💸</span><span id="hint"></span></div>
-  </footer>
+  <div id="announce" class="announce"></div>
 
-  <div id="curtain" class="hidden">
-    <div class="curtain-inner">
-      <div class="ring"><span class="curtain-icon">?</span></div>
-      <div class="curtain-title">Zwischenstand verdeckt</div>
-      <div class="curtain-sub">Gleich wird enthüllt, welcher Tisch vorne liegt …</div>
-    </div>
+  <div id="cover" class="cover hidden">
+    <div class="cover-count" id="cover-count"></div>
+    <div class="cover-text" id="cover-text">Der Zwischenstand ist gerade verdeckt.</div>
   </div>
 
-  <div id="announce" class="hidden"></div>
-  <div id="offline" class="hidden">Verbindung wird wiederhergestellt …</div>
+  <div id="offline" class="offline hidden">Verbindung wird wiederhergestellt …</div>
 
-  <script src="screen.js"></script>
+  <script type="module" src="screen.js"></script>
 </body>
 </html>
