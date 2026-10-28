@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Die große Tischwette</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="screen.css">
+</head>
+<body>
+  <div class="aurora" aria-hidden="true">
+    <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+  </div>
+  <div class="grain" aria-hidden="true"></div>
+  <canvas id="confetti"></canvas>
+
+  <header>
+    <div class="brand">
+      <div class="live"><span class="dot"></span>Live · Hochzeit</div>
+      <h1>Die große <em>Tischwette</em></h1>
+    </div>
+
+    <div id="spotlight" class="glass spotlight hidden">
+      <div class="spot-chip"></div>
+      <div>
+        <div class="spot-label">👑 In Führung</div>
+        <div class="spot-name"></div>
+      </div>
+    </div>
+
+    <div class="glass total">
+      <div class="stat-label">Fürs Brautpaar</div>
+      <div class="total-value"><span id="total">0</span><span class="unit">€</span></div>
+      <div class="stat-sub"><span id="count">0</span> Überweisungen</div>
+    </div>
+  </header>
+
+  <div class="status-bar">
+    <div id="happy-hour" class="hh hidden">
+      <span class="hh-icon">⚡</span>
+      <span class="hh-text">Happy Hour · jeder Euro zählt <b id="hh-mult">2</b>×</span>
+      <span class="hh-time" id="hh-countdown">10:00</span>
+      <span class="hh-progress"><span id="hh-progress"></span></span>
+    </div>
+    <div id="underdog" class="pill hidden"><span>🐢 Underdog-Boost · der letzte Platz zählt <b id="ud-mult">1,5</b>×</span></div>
+  </div>
+
+  <main id="board"></main>
+
+  <footer>
+    <div id="ticker"></div>
+    <div class="glass hint"><span class="hint-icon">💸</span><span id="hint"></span></div>
+  </footer>
+
+  <div id="curtain" class="hidden">
+    <div class="curtain-inner">
+      <div class="ring"><span class="curtain-icon">?</span></div>
+      <div class="curtain-title">Zwischenstand verdeckt</div>
+      <div class="curtain-sub">Gleich wird enthüllt, welcher Tisch vorne liegt …</div>
+    </div>
+  </div>
+
+  <div id="announce" class="hidden"></div>
+  <div id="offline" class="hidden">Verbindung wird wiederhergestellt …</div>
+
+  <script src="screen.js"></script>
+</body>
+</html>

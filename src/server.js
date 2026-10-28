@@ -1,0 +1,287 @@
+import http from 'node:http';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { WebSocketServer } from 'ws';
+import { createStore } from './store.js';
+import { computeStandings, resolvedTableId } from './scoring.js';
+import { parseTable } from './parseTable.js';
+import { startPaypalPoller } from './paypal.js';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const PORT = Number(process.env.PORT || 3000);
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || 'hochzeit';
+const DISPLAY_HINT = process.env.DISPLAY_HINT || 'Verwendungszweck: „Tisch 7“';
+
+if (!process.env.ADMIN_TOKEN) {
+  console.warn('⚠️  ADMIN_TOKEN nicht gesetzt – Standardpasswort "hochzeit" aktiv.');
+}
+
+const paypalEnabled = Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET);
+
+const store = createStore(process.env.DATA_FILE || path.join(ROOT, 'data', 'state.json'), {
+  tableCount: Number(process.env.TABLE_COUNT || 12),
+});
+
+// ---------- Zustand für Leinwand und Admin ----------
+
+function tableIds() {
+  return store.get().tables.map((t) => t.id);
+}
+
+function publicState() {
+  const s = store.get();
+  const now = Date.now();
+  const standings = computeStandings(s);
+  const happyHour = s.happyHours.find((h) => h.start <= now && now < h.end) || null;
+  const underdog = s.underdogPeriods.find((u) => u.end == null) || null;
+  const counted = s.payments.filter((p) => p.currency === 'EUR' && resolvedTableId(p) != null);
+
+  return {
+    hint: DISPLAY_HINT,
+    revealed: s.revealed,
+    totalEuros: Math.round(counted.reduce((sum, p) => sum + p.amount, 0) * 100) / 100,
+    paymentCount: counted.length,
+    // Verdeckt = keine Rangliste rausschicken, damit niemand per Dev-Tools spickt.
+    standings: s.revealed ? standings : null,
+    tableCount: s.tables.length,
+    happyHour: happyHour && { start: happyHour.start, end: happyHour.end, multiplier: happyHour.multiplier },
+    underdog: underdog && { multiplier: underdog.multiplier },
+    serverTime: now,
+  };
+}
+
+function adminState() {
+  const s = store.get();
+  return {
+    ...publicState(),
+    standings: computeStandings(s),
+    tables: s.tables,
+    payments: [...s.payments].sort((a, b) => b.time - a.time).map((p) => ({ ...p, tableId: resolvedTableId(p) })),
+    jokers: s.jokers,
+    paypal: { enabled: paypalEnabled, ...s.paypal },
+  };
+}
+
+// ---------- WebSocket ----------
+
+const app = express();
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server, path: '/ws' });
+
+function broadcast(message) {
+  const data = JSON.stringify(message);
+  for (const client of wss.clients) {
+    if (client.readyState === client.OPEN) client.send(data);
+  }
+}
+
+let lastLeader = leaderId();
+function leaderId() {
+  const [first, second] = computeStandings(store.get());
+  if (!first || first.points === 0 || (second && second.points === first.points)) return null;
+  return first.id;
+}
+
+// Nach jeder Änderung: neuen Stand senden, Führungswechsel erkennen.
+function changed(events = []) {
+  const leader = leaderId();
+  if (leader !== lastLeader && leader != null && store.get().revealed) {
+    events.push({ kind: 'leadChange', tableId: leader });
+  }
+  lastLeader = leader;
+  broadcast({ type: 'state', state: publicState() });
+  for (const event of events) broadcast({ type: 'event', event });
+}
+
+wss.on('connection', (ws) => {
+  ws.send(JSON.stringify({ type: 'state', state: publicState() }));
+});
+
+// ---------- Zahlungen aufnehmen (PayPal + Simulation) ----------
+
+function addPayments(incoming) {
+  const events = [];
+  store.update((s) => {
+    const known = new Set(s.payments.map((p) => p.id));
+    for (const p of incoming) {
+      if (known.has(p.id)) continue;
+      const payment = { ...p, parsedTableId: parseTable(p.note, tableIds()) };
+      s.payments.push(payment);
+      known.add(p.id);
+      if (payment.parsedTableId != null && payment.currency === 'EUR') {
+        events.push({ kind: 'payment', tableId: payment.parsedTableId });
+      }
+    }
+  });
+  if (events.length) changed(events);
+  else broadcast({ type: 'state', state: publicState() });
+}
+
+// ---------- HTTP ----------
+
+app.use(express.json());
+app.use(express.static(path.join(ROOT, 'public')));
+
+app.get('/api/state', (_req, res) => res.json(publicState()));
+
+const admin = express.Router();
+admin.use((req, res, next) => {
+  const token = req.get('x-admin-token') || '';
+  const ok = token.length === ADMIN_TOKEN.length
+    && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(ADMIN_TOKEN));
+  if (!ok) return res.status(401).json({ error: 'Falsches Admin-Passwort' });
+  next();
+});
+
+admin.get('/state', (_req, res) => res.json(adminState()));
+
+admin.post('/simulate', (req, res) => {
+  const amount = Number(req.body.amount);
+  if (!(amount > 0)) return res.status(400).json({ error: 'Betrag muss > 0 sein' });
+  addPayments([{
+    id: `sim-${crypto.randomUUID()}`,
+    source: 'simulation',
+    amount: Math.round(amount * 100) / 100,
+    currency: 'EUR',
+    note: String(req.body.note || ''),
+    payer: String(req.body.payer || 'Testgast'),
+    time: Date.now(),
+  }]);
+  res.json(adminState());
+});
+
+admin.post('/payments/:id/assign', (req, res) => {
+  const tableId = req.body.tableId == null || req.body.tableId === '' ? null : Number(req.body.tableId);
+  if (tableId != null && !tableIds().includes(tableId)) return res.status(400).json({ error: 'Unbekannter Tisch' });
+  const found = store.update((s) => {
+    const p = s.payments.find((x) => x.id === req.params.id);
+    if (p) p.manualTableId = tableId;
+    return p;
+  });
+  if (!found) return res.status(404).json({ error: 'Zahlung nicht gefunden' });
+  changed(tableId != null ? [{ kind: 'payment', tableId }] : []);
+  res.json(adminState());
+});
+
+admin.post('/jokers', (req, res) => {
+  const tableId = Number(req.body.tableId);
+  const points = Number(req.body.points);
+  if (!tableIds().includes(tableId)) return res.status(400).json({ error: 'Unbekannter Tisch' });
+  if (!Number.isFinite(points) || points === 0) return res.status(400).json({ error: 'Punkte fehlen' });
+  const joker = {
+    id: crypto.randomUUID(),
+    tableId,
+    points,
+    label: String(req.body.label || 'Brautpaar-Joker'),
+    time: Date.now(),
+  };
+  store.update((s) => s.jokers.push(joker));
+  changed([{ kind: 'joker', tableId, points, label: joker.label }]);
+  res.json(adminState());
+});
+
+admin.delete('/jokers/:id', (req, res) => {
+  store.update((s) => { s.jokers = s.jokers.filter((j) => j.id !== req.params.id); });
+  changed();
+  res.json(adminState());
+});
+
+let happyHourTimer = null;
+function scheduleHappyHourEnd() {
+  clearTimeout(happyHourTimer);
+  const now = Date.now();
+  const running = store.get().happyHours.find((h) => h.start <= now && now < h.end);
+  if (running) happyHourTimer = setTimeout(() => changed([{ kind: 'happyHourEnd' }]), running.end - now + 100);
+}
+scheduleHappyHourEnd(); // falls der Server während einer Happy Hour neu startet
+
+admin.post('/happy-hour', (req, res) => {
+  const minutes = Number(req.body.minutes || 10);
+  const multiplier = Number(req.body.multiplier || 2);
+  if (!(minutes > 0 && multiplier > 1)) return res.status(400).json({ error: 'Ungültige Werte' });
+  const now = Date.now();
+  const hh = { id: crypto.randomUUID(), start: now, end: now + minutes * 60_000, multiplier };
+  store.update((s) => {
+    for (const h of s.happyHours) if (h.end > now) h.end = now; // laufende beenden
+    s.happyHours.push(hh);
+  });
+  scheduleHappyHourEnd();
+  changed([{ kind: 'happyHour', multiplier, end: hh.end }]);
+  res.json(adminState());
+});
+
+admin.post('/happy-hour/stop', (_req, res) => {
+  const now = Date.now();
+  store.update((s) => { for (const h of s.happyHours) if (h.end > now) h.end = now; });
+  clearTimeout(happyHourTimer);
+  changed([{ kind: 'happyHourEnd' }]);
+  res.json(adminState());
+});
+
+admin.post('/underdog', (req, res) => {
+  const enabled = Boolean(req.body.enabled);
+  const multiplier = Number(req.body.multiplier || 1.5);
+  if (enabled && !(multiplier > 1)) return res.status(400).json({ error: 'Multiplikator muss > 1 sein' });
+  const now = Date.now();
+  store.update((s) => {
+    for (const u of s.underdogPeriods) if (u.end == null) u.end = now;
+    if (enabled) s.underdogPeriods.push({ id: crypto.randomUUID(), start: now, end: null, multiplier });
+  });
+  changed([{ kind: enabled ? 'underdogOn' : 'underdogOff', multiplier }]);
+  res.json(adminState());
+});
+
+admin.post('/reveal', (req, res) => {
+  const revealed = Boolean(req.body.revealed);
+  store.update((s) => { s.revealed = revealed; });
+  lastLeader = leaderId(); // kein Konfetti-Doppel beim Aufdecken
+  broadcast({ type: 'state', state: publicState() });
+  broadcast({ type: 'event', event: { kind: revealed ? 'reveal' : 'hide' } });
+  res.json(adminState());
+});
+
+admin.post('/tables', (req, res) => {
+  const tables = Array.isArray(req.body.tables) ? req.body.tables : null;
+  if (!tables || tables.some((t) => !Number.isInteger(t.id) || !t.name)) {
+    return res.status(400).json({ error: 'Format: [{ id, name }]' });
+  }
+  store.update((s) => {
+    s.tables = tables.map((t) => ({ id: t.id, name: String(t.name).slice(0, 40) }));
+    // Tischnummern neu auslesen, falls Tische dazugekommen sind
+    for (const p of s.payments) p.parsedTableId = parseTable(p.note, s.tables.map((t) => t.id));
+  });
+  changed();
+  res.json(adminState());
+});
+
+admin.post('/reset', (_req, res) => {
+  store.reset();
+  lastLeader = null;
+  changed([{ kind: 'reset' }]);
+  res.json(adminState());
+});
+
+app.use('/api/admin', admin);
+
+// ---------- Start ----------
+
+if (paypalEnabled) {
+  startPaypalPoller({
+    clientId: process.env.PAYPAL_CLIENT_ID,
+    clientSecret: process.env.PAYPAL_CLIENT_SECRET,
+    apiBase: process.env.PAYPAL_API_BASE || 'https://api-m.sandbox.paypal.com',
+    startDate: process.env.PAYPAL_START_DATE ? new Date(process.env.PAYPAL_START_DATE) : new Date(Date.now() - 24 * 3600_000),
+    intervalMs: Number(process.env.PAYPAL_POLL_SECONDS || 60) * 1000,
+    onPayments: addPayments,
+    onStatus: (status) => store.update((s) => { s.paypal = { ...s.paypal, ...status }; }),
+  });
+} else {
+  console.log('ℹ️  Keine PayPal-Zugangsdaten – Simulationsmodus (Testzahlungen über /admin.html oder npm run simulate).');
+}
+
+server.listen(PORT, () => {
+  console.log(`🎉 Leinwand: http://localhost:${PORT}/`);
+  console.log(`🔧 Admin:    http://localhost:${PORT}/admin.html`);
+});
