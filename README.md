@@ -35,6 +35,7 @@ npm run simulate -- 20 2
 | **Happy Hour** (Minuten, Faktor) | Dezente Anzeige mit Countdown oben, Zahlungen zählen x-fach |
 | **Underdog-Boost** | Dezente Anzeige oben, der letzte Platz zählt x-fach |
 | Rangliste **verdecken / aufdecken** | Saal verschwimmt, beim Aufdecken 3-2-1, dann wachsen die Kerzen vom letzten bis zum ersten Platz |
+| **Live beenden** | Tische verschwinden, Siegertreppchen fährt hoch (3 → 2 → 1) mit goldener Kerze und Goldregen, danach Abschluss-Übersicht mit Gesamtbetrag und allen Plätzen |
 | Zahlung **zuordnen** | Zahlungen ohne erkennbare Tischnummer landen unter „Ohne Tischnummer“ |
 | **Tische** benennen | z. B. `7: Die Trauzeugen` |
 
@@ -42,6 +43,10 @@ Außerdem automatisch: Bei jeder Zahlung breitet sich ein Lichtring auf dem Tisc
 aus und Funken steigen auf. Bei einem Führungswechsel fährt die Kamera zum neuen
 Spitzenreiter, mit Ansage. Unten rechts stehen die Top 3 als Text, gut lesbar
 auch von weit hinten.
+
+Nach „Live beenden“ zählen für die Wertung nur Zahlungen, die vorher überwiesen
+wurden. Später überwiesenes Geld landet trotzdem in der Gesamtsumme. Mit „Live
+fortsetzen“ geht es normal weiter.
 
 Happy Hour und Underdog-Boost richten sich nach dem **Zeitpunkt der Überweisung**,
 nicht nach dem Eingang beim Server. Verzögert abgerufene PayPal-Zahlungen werden

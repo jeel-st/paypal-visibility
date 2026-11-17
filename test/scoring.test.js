@@ -94,3 +94,15 @@ test('toPayment liest PayPal-Transaktionen und ignoriert Ausgänge', () => {
   assert.equal(toPayment({ transaction_info: { transaction_status: 'S', transaction_amount: { value: '-20.00' } } }), null);
   assert.equal(toPayment({ transaction_info: { transaction_status: 'P', transaction_amount: { value: '20.00' } } }), null);
 });
+
+test('until friert die Wertung zum Live-Ende ein', () => {
+  const state = baseState({
+    payments: [pay('a', 1, 20, 100), pay('b', 2, 50, 300)],
+    jokers: [{ tableId: 3, points: 30, time: 250 }],
+  });
+  const frozen = byId(computeStandings(state, { until: 200 }));
+  assert.equal(frozen[1].points, 20);
+  assert.equal(frozen[2].points, 0);
+  assert.equal(frozen[3].points, 0);
+  assert.equal(byId(computeStandings(state))[2].points, 50);
+});

@@ -30,21 +30,29 @@ function tableIds() {
   return store.get().tables.map((t) => t.id);
 }
 
+// Nach „Live beenden“ zählen nur Zahlungen, die vorher überwiesen wurden.
+// Verspätet eintreffende Zahlungen von davor werden also noch fair gewertet.
+function standingsFor(s) {
+  return computeStandings(s, { until: s.finishedAt ?? Infinity });
+}
+
 function publicState() {
   const s = store.get();
   const now = Date.now();
-  const standings = computeStandings(s);
-  const happyHour = s.happyHours.find((h) => h.start <= now && now < h.end) || null;
-  const underdog = s.underdogPeriods.find((u) => u.end == null) || null;
+  const finished = s.finishedAt != null;
+  const standings = standingsFor(s);
+  const happyHour = (!finished && s.happyHours.find((h) => h.start <= now && now < h.end)) || null;
+  const underdog = (!finished && s.underdogPeriods.find((u) => u.end == null)) || null;
   const counted = s.payments.filter((p) => p.currency === 'EUR' && resolvedTableId(p) != null);
 
   return {
     hint: DISPLAY_HINT,
     revealed: s.revealed,
+    finished,
     totalEuros: Math.round(counted.reduce((sum, p) => sum + p.amount, 0) * 100) / 100,
     paymentCount: counted.length,
     // Verdeckt = keine Rangliste rausschicken, damit niemand per Dev-Tools spickt.
-    standings: s.revealed ? standings : null,
+    standings: s.revealed || finished ? standings : null,
     tables: s.tables,
     happyHour: happyHour && { start: happyHour.start, end: happyHour.end, multiplier: happyHour.multiplier },
     underdog: underdog && { multiplier: underdog.multiplier },
@@ -56,7 +64,7 @@ function adminState() {
   const s = store.get();
   return {
     ...publicState(),
-    standings: computeStandings(s),
+    standings: standingsFor(s),
     tables: s.tables,
     payments: [...s.payments].sort((a, b) => b.time - a.time).map((p) => ({ ...p, tableId: resolvedTableId(p) })),
     jokers: s.jokers,
@@ -79,7 +87,7 @@ function broadcast(message) {
 
 let lastLeader = leaderId();
 function leaderId() {
-  const [first, second] = computeStandings(store.get());
+  const [first, second] = standingsFor(store.get());
   if (!first || first.points === 0 || (second && second.points === first.points)) return null;
   return first.id;
 }
@@ -87,7 +95,8 @@ function leaderId() {
 // Nach jeder Änderung: neuen Stand senden, Führungswechsel erkennen.
 function changed(events = []) {
   const leader = leaderId();
-  if (leader !== lastLeader && leader != null && store.get().revealed) {
+  const s = store.get();
+  if (leader !== lastLeader && leader != null && s.revealed && s.finishedAt == null) {
     events.push({ kind: 'leadChange', tableId: leader });
   }
   lastLeader = leader;
@@ -241,6 +250,18 @@ admin.post('/reveal', (req, res) => {
   lastLeader = leaderId(); // kein Konfetti-Doppel beim Aufdecken
   broadcast({ type: 'state', state: publicState() });
   broadcast({ type: 'event', event: { kind: revealed ? 'reveal' : 'hide' } });
+  res.json(adminState());
+});
+
+admin.post('/finish', (req, res) => {
+  const finished = Boolean(req.body.finished);
+  store.update((s) => {
+    s.finishedAt = finished ? Date.now() : null;
+    if (finished) s.revealed = true; // Siegertreppchen zeigt immer den echten Stand
+  });
+  lastLeader = leaderId();
+  broadcast({ type: 'state', state: publicState() });
+  broadcast({ type: 'event', event: { kind: finished ? 'finish' : 'resume' } });
   res.json(adminState());
 });
 

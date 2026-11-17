@@ -1,10 +1,12 @@
 // Leinwand für den Beamer: ein ruhiger 3D-Saal. Auf jedem Tisch steht eine
 // Kerze, die mit den Überweisungen des Tisches wächst. Der führende Tisch
-// bekommt eine goldene Kerze.
+// bekommt eine goldene Kerze. Nach „Live beenden“ folgt die Siegerehrung mit
+// Treppchen und Abschluss-Übersicht.
 
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: n % 1 ? 2 : 0, minimumFractionDigits: n % 1 ? 2 : 0 });
@@ -28,6 +30,7 @@ const TABLE_TOP = 0.76;
 const CANDLE_MIN = 0.14;
 const CANDLE_MAX = 1.7;
 const ELEVATION = THREE.MathUtils.degToRad(33);
+const FINALE_ELEVATION = THREE.MathUtils.degToRad(14);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let state = null;
@@ -84,12 +87,14 @@ const geo = {
   flame: new THREE.SphereGeometry(0.07, 20, 16),
   ripple: new THREE.RingGeometry(1.0, 1.03, 96).rotateX(-Math.PI / 2),
   leadRing: new THREE.TorusGeometry(1.15, 0.014, 8, 128).rotateX(Math.PI / 2),
+  podium: new RoundedBoxGeometry(2.4, 1, 2.4, 5, 0.06).translate(0, 0.5, 0),
 };
 
 const mat = {
   cloth: new THREE.MeshStandardMaterial({ color: PALETTE.cloth, roughness: 0.95 }),
   chair: new THREE.MeshStandardMaterial({ color: PALETTE.chair, roughness: 0.8 }),
   flame: new THREE.MeshBasicMaterial({ color: PALETTE.flameCore }),
+  podium: new THREE.MeshStandardMaterial({ color: PALETTE.cloth, roughness: 0.7 }),
 };
 
 const WAX = new THREE.Color(PALETTE.wax);
@@ -119,6 +124,31 @@ function makeHaloTexture() {
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
+}
+
+// ---------- Flamme (Tische und Treppchen) ----------
+
+function createFlame() {
+  const flame = new THREE.Mesh(geo.flame, mat.flame);
+  const haloMat = new THREE.SpriteMaterial({
+    map: haloTexture, transparent: true, depthWrite: false, opacity: 0,
+    blending: THEME === 'dark' ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+  const halo = new THREE.Sprite(haloMat);
+  const light = new THREE.PointLight(PALETTE.flame, 0, 4, 2);
+  return { flame, halo, haloMat, light, seed: Math.random() * 100 };
+}
+
+function updateFlame(f, { lit, top, time, halo = 0.7 }) {
+  const flicker = reducedMotion ? 1 : 1 + 0.07 * Math.sin(time * 11 + f.seed) + 0.05 * Math.sin(time * 17.3 + f.seed * 2);
+  f.flame.position.set(0, top + 0.1, 0);
+  f.flame.scale.set(lit, lit * 1.9 * flicker, lit);
+  f.flame.visible = lit > 0.02;
+  f.halo.position.set(0, top + 0.1, 0);
+  f.halo.scale.setScalar(halo * flicker);
+  f.haloMat.opacity = lit * (THEME === 'dark' ? 0.8 : 0.6);
+  f.light.position.set(0, top + 0.15, 0);
+  f.light.intensity = lit * (THEME === 'dark' ? 6 : 2) * flicker;
 }
 
 // ---------- Tische ----------
@@ -152,13 +182,7 @@ function createTable(t, position) {
   candle.castShadow = true;
   candle.scale.y = CANDLE_MIN;
 
-  const flame = new THREE.Mesh(geo.flame, mat.flame);
-  const haloMat = new THREE.SpriteMaterial({
-    map: haloTexture, transparent: true, depthWrite: false, opacity: 0,
-    blending: THEME === 'dark' ? THREE.AdditiveBlending : THREE.NormalBlending,
-  });
-  const halo = new THREE.Sprite(haloMat);
-  const light = new THREE.PointLight(PALETTE.flame, 0, 4, 2);
+  const fire = createFlame();
 
   const leadRing = new THREE.Mesh(geo.leadRing, new THREE.MeshBasicMaterial({ color: PALETTE.gold, transparent: true, opacity: 0 }));
   leadRing.position.y = TABLE_TOP + 0.01;
@@ -168,21 +192,21 @@ function createTable(t, position) {
   el.innerHTML = '<div class="tag-name"></div><div class="tag-points"></div><div class="tag-extra"></div>';
   const label = new CSS2DObject(el);
 
-  group.add(candle, flame, halo, light, leadRing, label);
+  group.add(candle, fire.flame, fire.halo, fire.light, leadRing, label);
   scene.add(group);
 
   return {
-    id: t.id, group, candle, candleMat, flame, halo, haloMat, light, leadRing, label, el,
+    id: t.id, group, candle, candleMat, fire, leadRing, label, el,
     nameEl: el.querySelector('.tag-name'), pointsEl: el.querySelector('.tag-points'), extraEl: el.querySelector('.tag-extra'),
     h: CANDLE_MIN, v: 0, target: CANDLE_MIN, lit: 0, litTarget: 0, lead: 0, leadTarget: 0,
-    shownPoints: 0, seed: Math.random() * 100,
+    shownPoints: 0, exitAt: null,
   };
 }
 
 function disposeTable(t) {
   scene.remove(t.group);
   t.candleMat.dispose();
-  t.haloMat.dispose();
+  t.fire.haloMat.dispose();
   t.leadRing.material.dispose();
   t.el.remove();
 }
@@ -307,7 +331,7 @@ function flameTop(t) {
 
 // ---------- Kamera ----------
 
-const cam = { target: new THREE.Vector3(), dist: 20, focusId: null, focusUntil: 0, ready: false };
+const cam = { target: new THREE.Vector3(), dist: 20, elev: ELEVATION, focusId: null, focusUntil: 0, ready: false };
 
 function focusOn(id, ms = 4200) {
   cam.focusId = id;
@@ -324,24 +348,38 @@ function frame() {
   // Kamera: langsames Schwenken, bei Ereignissen kurz zum Tisch fahren
   let desiredTarget = view.center;
   let desiredDist = view.dist;
-  const focus = cam.focusId != null && performance.now() < cam.focusUntil ? tables.get(cam.focusId) : null;
-  if (focus) {
+  let desiredElev = ELEVATION;
+  const focus = !finale.active && cam.focusId != null && performance.now() < cam.focusUntil ? tables.get(cam.focusId) : null;
+  if (finale.active) {
+    desiredTarget = finale.target;
+    desiredDist = finale.dist;
+    desiredElev = FINALE_ELEVATION;
+  } else if (focus) {
     desiredTarget = focus.group.position.clone().setY(1.2 + focus.h * 0.5);
     desiredDist = view.dist * 0.55;
   }
-  if (!cam.ready) { cam.target.copy(desiredTarget); cam.dist = desiredDist; cam.ready = true; }
-  cam.target.lerp(desiredTarget, ease(1.6));
-  cam.dist += (desiredDist - cam.dist) * ease(1.6);
-  const yaw = reducedMotion ? 0 : Math.sin(time * 0.05) * 0.14;
+  if (!cam.ready) { cam.target.copy(desiredTarget); cam.dist = desiredDist; cam.elev = desiredElev; cam.ready = true; }
+  cam.target.lerp(desiredTarget, ease(1.2));
+  cam.dist += (desiredDist - cam.dist) * ease(1.2);
+  cam.elev += (desiredElev - cam.elev) * ease(1.2);
+  const yaw = reducedMotion ? 0 : Math.sin(time * 0.05) * (finale.active ? 0.22 : 0.14);
   camera.position.set(
-    cam.target.x + Math.sin(yaw) * Math.cos(ELEVATION) * cam.dist,
-    cam.target.y + Math.sin(ELEVATION) * cam.dist,
-    cam.target.z + Math.cos(yaw) * Math.cos(ELEVATION) * cam.dist,
+    cam.target.x + Math.sin(yaw) * Math.cos(cam.elev) * cam.dist,
+    cam.target.y + Math.sin(cam.elev) * cam.dist,
+    cam.target.z + Math.cos(yaw) * Math.cos(cam.elev) * cam.dist,
   );
   camera.lookAt(cam.target);
 
   // Kerzen: federnd wachsen, Flamme flackert
   tables.forEach((t) => {
+    if (t.exitAt != null) { // Siegerehrung: Tische verschwinden nacheinander
+      const k = THREE.MathUtils.clamp((time - t.exitAt) / 0.9, 0, 1);
+      const s = 1 - k * k * k;
+      t.group.scale.setScalar(Math.max(s, 0.001));
+      t.group.visible = s > 0.002;
+      t.el.style.opacity = '0';
+      return;
+    }
     t.v += (30 * (t.target - t.h) - 8 * t.v) * dt;
     t.h = Math.max(0.05, t.h + t.v * dt);
     t.lit += (t.litTarget - t.lit) * ease(2.5);
@@ -352,16 +390,8 @@ function frame() {
     t.candleMat.emissive.lerpColors(FLAME, GOLD, t.lead);
     t.candleMat.emissiveIntensity = 0.08 * t.lit + 0.25 * t.lead;
 
-    const flicker = reducedMotion ? 1 : 1 + 0.07 * Math.sin(time * 11 + t.seed) + 0.05 * Math.sin(time * 17.3 + t.seed * 2);
     const top = TABLE_TOP + t.h;
-    t.flame.position.set(0, top + 0.1, 0);
-    t.flame.scale.set(t.lit, t.lit * 1.9 * flicker, t.lit);
-    t.flame.visible = t.lit > 0.02;
-    t.halo.position.set(0, top + 0.1, 0);
-    t.halo.scale.setScalar((0.7 + 0.5 * t.lead) * flicker);
-    t.haloMat.opacity = t.lit * (THEME === 'dark' ? 0.8 : 0.6);
-    t.light.position.set(0, top + 0.15, 0);
-    t.light.intensity = t.lit * (THEME === 'dark' ? 6 : 2) * flicker;
+    updateFlame(t.fire, { lit: t.lit, top, time, halo: 0.7 + 0.5 * t.lead });
 
     t.leadRing.material.opacity = 0.9 * t.lead;
     t.leadRing.visible = t.lead > 0.01;
@@ -372,6 +402,8 @@ function frame() {
       sparkle(flameTop(t), 1, { spread: 0.15, up: 0.5, life: 2.5, size: 0.035 });
     }
   });
+
+  if (finale.active) updateFinale(dt, time);
 
   for (let i = ripples.length - 1; i >= 0; i--) {
     const r = ripples[i];
@@ -412,6 +444,7 @@ addEventListener('resize', () => {
   labelRenderer.setSize(innerWidth, innerHeight);
   particlePoints.material.uniforms.uScale.value = innerHeight * Math.min(devicePixelRatio, 2);
   frameCamera();
+  if (finale.active) frameFinale();
 });
 
 // ---------- Daten → Szene ----------
@@ -491,6 +524,7 @@ function renderRanking() {
 }
 
 function render(next) {
+  if (state?.finished && !next.finished) { location.reload(); return; } // Live geht weiter: frisch starten
   const wasHidden = state && !state.revealed;
   state = next;
   clockOffset = next.serverTime - Date.now();
@@ -500,6 +534,12 @@ function render(next) {
   countUp($('total'), shown.total, next.totalEuros, (v) => { shown.total = v; });
   renderModifiers();
   syncTables(next.tables);
+
+  if (next.finished) {
+    if (finale.active) renderFinaleUi(next);
+    else startFinale();
+    return;
+  }
 
   if (!next.revealed) {
     showCover();
@@ -541,6 +581,7 @@ function tableName(id) {
 }
 
 function handleEvent(event) {
+  if (finale.active) return;
   const t = tables.get(event.tableId);
   switch (event.kind) {
     case 'payment':
@@ -666,6 +707,172 @@ function growOneByOne() {
       if (t) setTimeout(() => sparkle(flameTop(t), 120, { spread: 1.6, up: 2.4, life: 3, size: 0.06 }), 800);
     }
   }, 600 + order.length * 220);
+}
+
+// ---------- Siegerehrung ----------
+
+// Reihenfolge im Raum: 2 links, 1 Mitte, 3 rechts. delay = Sekunden bis die Stufe hochfährt.
+const PODIUM = [
+  { rank: 1, x: 0, height: 1.5, candleH: 1.0, delay: 3.6 },
+  { rank: 2, x: -2.7, height: 1.0, candleH: 0.75, delay: 2.3 },
+  { rank: 3, x: 2.7, height: 0.65, candleH: 0.6, delay: 1.3 },
+];
+
+const finale = { active: false, group: null, places: [], target: new THREE.Vector3(), dist: 16, winnerAt: null };
+
+function startFinale() {
+  finale.active = true;
+  document.body.classList.add('finale-on');
+  $('cover').classList.add('hidden');
+  revealing = false;
+  queue.length = 0;
+  $('announce').replaceChildren();
+
+  const now = clock.elapsedTime;
+  tables.forEach((t) => { t.exitAt = now + 0.2 + Math.random() * 0.8; });
+
+  const winners = (state.standings || []).filter((s) => s.points > 0).slice(0, 3);
+  finale.group = new THREE.Group();
+  finale.group.position.set(view.center.x, 0, view.center.z);
+  scene.add(finale.group);
+  finale.places = PODIUM.filter((p) => winners[p.rank - 1]).map((p) => buildPlace(p, winners[p.rank - 1], now));
+  frameFinale();
+
+  renderFinaleUi(state);
+  const el = $('finale');
+  el.classList.remove('hidden', 'show-winner', 'show-stats');
+  const last = Math.max(0.5, ...finale.places.map((p) => p.delay));
+  setTimeout(() => el.classList.add('show-winner'), (last + 1.3) * 1000);
+  setTimeout(() => el.classList.add('show-stats'), (last + 2.6) * 1000);
+}
+
+function buildPlace(p, standing, now) {
+  const block = new THREE.Mesh(geo.podium, mat.podium);
+  block.position.x = p.x;
+  block.scale.y = 0.001;
+  block.castShadow = true;
+  block.receiveShadow = true;
+
+  const winner = p.rank === 1;
+  const candleMat = new THREE.MeshStandardMaterial({
+    color: winner ? GOLD : WAX, roughness: 0.5, emissive: winner ? GOLD : FLAME, emissiveIntensity: 0,
+  });
+  const candle = new THREE.Mesh(geo.candle, candleMat);
+  candle.position.x = p.x;
+  candle.scale.y = p.candleH;
+  candle.castShadow = true;
+  candle.visible = false;
+
+  const fire = createFlame();
+  const fireGroup = new THREE.Group();
+  fireGroup.position.x = p.x;
+  fireGroup.add(fire.flame, fire.halo, fire.light);
+
+  const numEl = document.createElement('div');
+  numEl.className = `podium-num${winner ? ' first' : ''}`;
+  numEl.textContent = p.rank;
+  const num = new CSS2DObject(numEl);
+
+  const tagEl = document.createElement('div');
+  tagEl.className = `tag podium${winner ? ' lead' : ''}`;
+  tagEl.innerHTML = '<div class="tag-name"></div><div class="tag-points"></div><div class="tag-extra"></div>';
+  tagEl.querySelector('.tag-name').textContent = standing.name;
+  tagEl.querySelector('.tag-points').textContent = `${fmt(standing.points)} Punkte`;
+  tagEl.querySelector('.tag-extra').textContent = standing.euros !== standing.points ? `${fmt(standing.euros)} €` : '';
+  const tag = new CSS2DObject(tagEl);
+
+  finale.group.add(block, candle, fireGroup, num, tag);
+  return { ...p, block, candle, candleMat, fire, num, numEl, tag, tagEl, h: 0.001, v: 0, lit: 0, riseAt: now + p.delay, landed: false };
+}
+
+function frameFinale() {
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+  finale.dist = Math.max(17.5, 6.4 / Math.tan(hFov / 2));
+  finale.target.set(view.center.x, 1.2, view.center.z); // Platz oben für den Siegernamen, unten für die Übersicht
+}
+
+function updateFinale(dt, time) {
+  for (const p of finale.places) {
+    if (time < p.riseAt) continue;
+    p.v += (40 * (p.height - p.h) - 9 * p.v) * dt;
+    p.h = Math.max(0.001, p.h + p.v * dt);
+    p.block.scale.y = p.h;
+    p.candle.visible = true;
+    p.candle.position.y = p.h;
+    p.num.position.set(p.x, p.h / 2, 1.3);
+    p.tag.position.set(p.x, p.h + p.candleH + 0.8, 0);
+
+    if (!p.landed && Math.abs(p.height - p.h) < 0.03 && Math.abs(p.v) < 0.25) {
+      p.landed = true;
+      p.numEl.classList.add('on');
+      p.tagEl.classList.add('on');
+      const top = finale.group.position.clone().add(new THREE.Vector3(p.x, p.h + p.candleH + 0.15, 0));
+      if (p.rank === 1) {
+        finale.winnerAt = time;
+        sparkle(top, 160, { spread: 2.2, up: 2.8, life: 3.2, size: 0.065 });
+      } else {
+        sparkle(top, 30, { spread: 0.6, up: 1.2, life: 2 });
+      }
+    }
+    if (p.landed) p.lit += (1 - p.lit) * (1 - Math.exp(-dt * 2.5));
+    p.candleMat.emissiveIntensity = 0.08 * p.lit + (p.rank === 1 ? 0.25 : 0);
+    updateFlame(p.fire, { lit: p.lit, top: p.h + p.candleH, time, halo: p.rank === 1 ? 1.3 : 0.8 });
+  }
+
+  // sanfter Goldregen über dem Treppchen
+  if (finale.winnerAt != null && !reducedMotion && Math.random() < dt * 30) {
+    const c = finale.group.position;
+    sparkle(new THREE.Vector3(c.x + (Math.random() - 0.5) * 11, 7, c.z + (Math.random() - 0.5) * 5), 1, { spread: 0.15, up: -0.25, life: 6, size: 0.05 });
+  }
+}
+
+function renderFinaleUi(s) {
+  const standings = s.standings || [];
+  const leader = leaderOf(standings);
+  const top = standings[0];
+  if (leader) {
+    $('finale-kicker').textContent = 'Die Tischwette gewinnt';
+    $('finale-title').textContent = leader.name;
+    $('finale-sub').textContent = leader.euros !== leader.points
+      ? `${fmt(leader.points)} Punkte · ${fmt(leader.euros)} € überwiesen`
+      : `mit ${fmt(leader.euros)} €`;
+  } else if (top && top.points > 0) {
+    const tied = standings.filter((x) => x.points === top.points).map((x) => x.name);
+    $('finale-kicker').textContent = 'Endstand';
+    $('finale-title').textContent = 'Unentschieden!';
+    $('finale-sub').textContent = `${tied.join(' & ')} mit je ${fmt(top.points)} Punkten`;
+  } else {
+    $('finale-kicker').textContent = 'Endstand';
+    $('finale-title').textContent = 'Danke an alle!';
+    $('finale-sub').textContent = '';
+  }
+
+  const joined = standings.filter((x) => x.points > 0).length;
+  const stats = [
+    [`${fmt(s.totalEuros)} €`, 'für das Brautpaar'],
+    [fmt(s.paymentCount), s.paymentCount === 1 ? 'Überweisung' : 'Überweisungen'],
+    [`${joined} von ${standings.length}`, 'Tischen haben mitgemacht'],
+  ];
+  if (s.paymentCount > 0) stats.push([`${fmt(Math.round(s.totalEuros / s.paymentCount))} €`, 'im Schnitt pro Überweisung']);
+  $('finale-stats').replaceChildren(...stats.map(([value, label]) => {
+    const d = document.createElement('div');
+    d.className = 'stat';
+    d.innerHTML = '<div class="stat-value"></div><div class="stat-label"></div>';
+    d.querySelector('.stat-value').textContent = value;
+    d.querySelector('.stat-label').textContent = label;
+    return d;
+  }));
+
+  const onPodium = new Set(standings.filter((x) => x.points > 0).slice(0, 3).map((x) => x.id));
+  $('finale-rest').replaceChildren(...standings.filter((x) => !onPodium.has(x.id)).map((x) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="pos"></span><span class="name"></span><span class="pts"></span>';
+    li.querySelector('.pos').textContent = x.rank;
+    li.querySelector('.name').textContent = x.name;
+    li.querySelector('.pts').textContent = x.points > 0 ? fmt(x.points) : '–';
+    return li;
+  }));
 }
 
 // ---------- Hilfen ----------

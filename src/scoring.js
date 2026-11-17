@@ -13,7 +13,8 @@ function activeWindow(windows, time) {
   return windows.find((w) => w.start <= time && (w.end == null || time < w.end)) || null;
 }
 
-export function computeStandings(state) {
+// until: nur Zahlungen und Joker bis zu diesem Zeitpunkt werten (Live beendet).
+export function computeStandings(state, { until = Infinity } = {}) {
   const rows = new Map(
     state.tables.map((t) => [t.id, {
       id: t.id, name: t.name, euros: 0, points: 0, jokerPoints: 0, boostPoints: 0, count: 0,
@@ -22,10 +23,10 @@ export function computeStandings(state) {
 
   const timeline = [
     ...state.payments
-      .filter((p) => p.currency === 'EUR' && rows.has(resolvedTableId(p)))
+      .filter((p) => p.currency === 'EUR' && rows.has(resolvedTableId(p)) && p.time <= until)
       .map((p) => ({ kind: 'payment', time: p.time, item: p })),
     ...state.jokers
-      .filter((j) => rows.has(j.tableId))
+      .filter((j) => rows.has(j.tableId) && j.time <= until)
       .map((j) => ({ kind: 'joker', time: j.time, item: j })),
   ].sort((a, b) => a.time - b.time);
 

@@ -311,6 +311,110 @@ footer {
 
 @keyframes rise { from { opacity: 0; transform: translateY(1vh); } }
 
+/* ---------- Siegerehrung ---------- */
+
+.ui, .ticker, .announce { transition: opacity 1s var(--ease); }
+body.finale-on .ui, body.finale-on .ticker, body.finale-on .announce { opacity: 0; }
+
+.finale {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 6vh 6vw 5vh;
+  pointer-events: none;
+}
+
+.finale-head { text-align: center; }
+
+.finale-head > *, .finale-bottom > * {
+  opacity: 0;
+  transform: translateY(1.5vh);
+  transition: opacity 1.2s var(--ease), transform 1.2s var(--ease);
+}
+
+.finale.show-winner .finale-head > * { opacity: 1; transform: none; }
+.finale.show-winner .finale-title { transition-delay: .15s; }
+.finale.show-winner .finale-sub { transition-delay: .3s; }
+.finale.show-stats .finale-bottom > * { opacity: 1; transform: none; }
+.finale.show-stats .finale-rest { transition-delay: .3s; }
+
+.finale-kicker {
+  font-size: 1.6vh;
+  font-weight: 500;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.finale-title {
+  margin-top: 1.2vh;
+  font-size: 8vh;
+  font-weight: 300;
+  letter-spacing: -.035em;
+  line-height: 1;
+}
+
+.finale-sub { margin-top: 1.4vh; font-size: 2.2vh; color: var(--muted); }
+
+.finale-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 3.5vh;
+}
+
+.finale-stats {
+  display: flex;
+  justify-content: center;
+  gap: 6vw;
+  padding-top: 3vh;
+  border-top: 1px solid var(--line);
+}
+
+.stat { text-align: center; }
+.stat-value { font-size: 4.6vh; font-weight: 300; letter-spacing: -.03em; line-height: 1.1; }
+.stat-label { margin-top: .6vh; font-size: 1.5vh; color: var(--muted); }
+
+.finale-rest {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17vw, 1fr));
+  column-gap: 3vw;
+}
+
+.finale-rest:empty { display: none; }
+
+.finale-rest li {
+  display: grid;
+  grid-template-columns: 2.2em 1fr auto;
+  align-items: baseline;
+  padding: .8vh 0;
+  border-top: 1px solid var(--line);
+  font-size: 1.8vh;
+}
+
+.finale-rest .pos, .finale-rest .pts { color: var(--muted); }
+
+.podium-num {
+  font-size: 5vh;
+  font-weight: 200;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 1s var(--ease);
+}
+
+.podium-num.on { opacity: 1; }
+.podium-num.first { color: var(--accent); }
+
+.tag.podium { opacity: 0; transition: opacity 1s var(--ease); }
+.tag.podium.on { opacity: 1; }
+.tag.podium .tag-name { font-size: 1.7vh; }
+.tag.podium .tag-points { font-size: 3vh; }
+.tag.podium.lead .tag-name { color: var(--accent); }
+
 .offline {
   position: fixed;
   top: 2vh;

@@ -85,6 +85,7 @@ button, .button {
 
 button.secondary, .button.secondary { background: transparent; color: var(--accent); }
 button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+button.finish { background: var(--text); border-color: var(--text); color: var(--bg); }
 button:disabled { opacity: .5; cursor: wait; }
 
 .stack { display: flex; flex-direction: column; gap: 8px; }

@@ -11,6 +11,7 @@ const DEFAULT_STATE = {
   happyHours: [],
   underdogPeriods: [],
   revealed: true,
+  finishedAt: null, // gesetzt = Live beendet, Wertung eingefroren
   paypal: { lastSync: null, lastError: null },
 };
 

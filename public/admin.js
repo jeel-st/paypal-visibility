@@ -97,7 +97,7 @@ function render() {
   const paypal = data.paypal.enabled
     ? `💳 PayPal aktiv · letzter Abruf ${data.paypal.lastSync ? new Date(data.paypal.lastSync).toLocaleTimeString('de-DE') : '–'}${data.paypal.lastError ? ` · ⚠️ ${data.paypal.lastError}` : ''}`
     : '🧪 Simulationsmodus (keine PayPal-Zugangsdaten)';
-  $('status').textContent = `${paypal} · ${fmt(data.totalEuros)} € gesamt`;
+  $('status').textContent = `${data.finished ? '🏁 Live beendet · ' : ''}${paypal} · ${fmt(data.totalEuros)} € gesamt`;
 
   $('standings').replaceChildren(
     h('tr', {}, h('th', {}, '#'), h('th', {}, 'Tisch'), h('th', { class: 'num' }, '€'), h('th', { class: 'num' }, 'Punkte'), h('th', { class: 'num' }, 'Zahl.')),
@@ -109,6 +109,16 @@ function render() {
   const reveal = $('reveal-btn');
   reveal.textContent = data.revealed ? '🤫 Rangliste verdecken' : '🥁 Mit Trommelwirbel aufdecken';
   reveal.onclick = () => action('POST', '/reveal', { revealed: !data.revealed });
+  reveal.disabled = data.finished;
+
+  const finish = $('finish-btn');
+  finish.textContent = data.finished ? '▶ Live fortsetzen' : '🏁 Live beenden';
+  finish.onclick = () => {
+    if (data.finished) return action('POST', '/finish', { finished: false }, 'Live geht weiter');
+    if (confirm('Live beenden und das Siegertreppchen zeigen?\n\nZahlungen, die danach überwiesen werden, zählen nicht mehr für die Wertung (landen aber natürlich trotzdem beim Brautpaar).')) {
+      action('POST', '/finish', { finished: true }, 'Siegerehrung läuft 🏆');
+    }
+  };
 
   $('hh-stop').classList.toggle('hidden', !data.happyHour);
   $('ud-btn').textContent = data.underdog ? 'Underdog-Boost beenden' : 'Underdog-Boost starten';
