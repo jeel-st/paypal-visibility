@@ -333,7 +333,8 @@ if (paypalEnabled) {
 }
 if (KOFI_TOKEN) console.log(`💜 Ko-fi-Webhook aktiv: POST /webhooks/kofi`);
 
-server.listen(PORT, () => {
+// HOST=127.0.0.1 auf dem Server: nur Caddy davor erreicht die App, nicht das ganze Netz.
+server.listen(PORT, process.env.HOST || undefined, () => {
   console.log(`🎉 Leinwand: http://localhost:${PORT}/`);
   console.log(`🔧 Admin:    http://localhost:${PORT}/admin.html`);
 });

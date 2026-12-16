@@ -76,15 +76,16 @@ euer PayPal-Konto, Ko-fi meldet jede Zahlung sofort per Webhook an die App.
    auch auf Trinkgelder. Bei „Free“ nimmt Ko-fi auf Trinkgelder nichts, PayPal-Gebühren
    fallen trotzdem an.
 3. Den Preis pro „Kaffee“ auf 1 € setzen, dann kann jeder einen beliebigen Betrag geben.
-4. Die App muss aus dem Internet erreichbar sein. Läuft sie auf einem Laptop, z. B. mit
-   einem kostenlosen Cloudflare-Tunnel (gibt eine `https://….trycloudflare.com`-Adresse aus):
+4. Die App muss aus dem Internet erreichbar sein. Für die Hochzeit läuft sie auf dem Server
+   (siehe „Auf dem Server“ unten). Zum lokalen Ausprobieren mit echtem Ko-fi geht auch ein
+   Cloudflare-Tunnel; dann ist aber auch die Admin-Seite erreichbar, also ein starkes `ADMIN_TOKEN` setzen:
    ```bash
    cloudflared tunnel --url http://localhost:3000
    ```
-   Achtung: Damit ist auch die Admin-Seite erreichbar, also ein starkes `ADMIN_TOKEN` setzen.
-5. In Ko-fi unter **Settings → API → Webhooks** als URL `https://<eure-adresse>/webhooks/kofi`
-   eintragen und das **Verification Token** als `KOFI_VERIFICATION_TOKEN` in `.env` übernehmen.
-6. Server neu starten und in den Ko-fi-Webhook-Einstellungen eine Testzahlung senden.
+5. In Ko-fi unter **Settings → API → Webhooks** als URL `https://tischwette.joel-starkov.com/webhooks/kofi`
+   eintragen (bzw. die Tunnel-Adresse) und das **Verification Token** übernehmen: auf dem Server
+   als `tischwette_kofi_token` in Terraform, lokal als `KOFI_VERIFICATION_TOKEN` in `.env`.
+6. In den Ko-fi-Webhook-Einstellungen eine Testzahlung senden.
    Sie sollte im Admin unter „Alle Zahlungen“ mit dem Tag „Ko-fi“ auftauchen. Ohne
    Tischnummer landet sie unter „Ohne Tischnummer“.
 
@@ -94,6 +95,16 @@ das aber einmal mit einer echten Testzahlung.
 
 Da Ko-fi-Zahlungen auch auf dem PayPal-Konto landen, bleibt die PayPal-Abfrage aus,
 sobald Ko-fi eingerichtet ist. Sonst würde jede Zahlung doppelt zählen.
+
+## Auf dem Server
+
+Die App läuft auf dem Hetzner-Server des Portfolios unter `tischwette.joel-starkov.com`
+(Cloudflare → Caddy → Node, Port 3100). Eingerichtet wird das per Terraform im Repo
+`personalWebsite/infrastructure`, siehe dort im README den Abschnitt „Tischwette“.
+Eine neue Version bringt `ssh root@<IP> deploy-tischwette` auf den Server, der Spielstand bleibt dabei erhalten.
+
+Damit entfällt der Tunnel: Ko-fi schickt die Webhooks direkt an
+`https://tischwette.joel-starkov.com/webhooks/kofi`, auch wenn das WLAN im Saal mal ausfällt.
 
 ## PayPal direkt anbinden (Alternative)
 
