@@ -2,6 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('de-DE', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const SOURCE_LABELS = { paypal: 'PayPal', kofi: 'Ko-fi' };
 let token = '';
 let data = null;
 
@@ -94,10 +95,14 @@ function tableOptions(selected, { allowNone = false } = {}) {
 }
 
 function render() {
-  const paypal = data.paypal.enabled
-    ? `💳 PayPal aktiv · letzter Abruf ${data.paypal.lastSync ? new Date(data.paypal.lastSync).toLocaleTimeString('de-DE') : '–'}${data.paypal.lastError ? ` · ⚠️ ${data.paypal.lastError}` : ''}`
-    : '🧪 Simulationsmodus (keine PayPal-Zugangsdaten)';
-  $('status').textContent = `${data.finished ? '🏁 Live beendet · ' : ''}${paypal} · ${fmt(data.totalEuros)} € gesamt`;
+  const time = (t) => (t ? new Date(t).toLocaleTimeString('de-DE') : '–');
+  const sources = [];
+  if (data.kofi.enabled) sources.push(`💜 Ko-fi aktiv · letzte Meldung ${time(data.kofi.lastWebhook)}`);
+  if (data.paypal.enabled) {
+    sources.push(`💳 PayPal aktiv · letzter Abruf ${time(data.paypal.lastSync)}${data.paypal.lastError ? ` · ⚠️ ${data.paypal.lastError}` : ''}`);
+  }
+  if (!sources.length) sources.push('🧪 Simulationsmodus (weder Ko-fi noch PayPal eingerichtet)');
+  $('status').textContent = `${data.finished ? '🏁 Live beendet · ' : ''}${sources.join(' · ')} · ${fmt(data.totalEuros)} € gesamt`;
 
   $('standings').replaceChildren(
     h('tr', {}, h('th', {}, '#'), h('th', {}, 'Tisch'), h('th', { class: 'num' }, '€'), h('th', { class: 'num' }, 'Punkte'), h('th', { class: 'num' }, 'Zahl.')),
@@ -148,7 +153,7 @@ function paymentRows(payments) {
     h('tr', {}, h('th', {}, 'Zeit'), h('th', {}, 'Von'), h('th', { class: 'num' }, 'Betrag'), h('th', {}, 'Verwendungszweck'), h('th', {}, 'Tisch')),
     ...payments.map((p) => h('tr', {},
       h('td', {}, new Date(p.time).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })),
-      h('td', {}, p.payer, ' ', h('span', { class: 'tag' }, p.source === 'paypal' ? 'PayPal' : 'Test')),
+      h('td', {}, p.payer, ' ', h('span', { class: 'tag' }, SOURCE_LABELS[p.source] ?? 'Test')),
       h('td', { class: 'num' }, `${fmt(p.amount)} ${p.currency === 'EUR' ? '€' : p.currency}`),
       h('td', { class: 'note' }, p.note || '—'),
       h('td', {}, h('select', {

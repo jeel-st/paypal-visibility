@@ -13,6 +13,7 @@ const DEFAULT_STATE = {
   revealed: true,
   finishedAt: null, // gesetzt = Live beendet, Wertung eingefroren
   paypal: { lastSync: null, lastError: null },
+  kofi: { lastWebhook: null, lastType: null },
 };
 
 export function createStore(file, { tableCount }) {

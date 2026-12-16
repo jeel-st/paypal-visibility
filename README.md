@@ -27,6 +27,14 @@ erzeugen lassen (20 Zahlungen, alle 2 Sekunden eine):
 npm run simulate -- 20 2
 ```
 
+Mit `--kofi` kommen die Testzahlungen als Ko-fi-Webhooks an. So lässt sich die
+Ko-fi-Anbindung lokal testen, auch ohne Ko-fi-Konto (`KOFI_VERIFICATION_TOKEN`
+muss gesetzt sein, ein beliebiger Testwert reicht):
+
+```bash
+npm run simulate -- 20 2 --kofi
+```
+
 ## Funktionen
 
 | Admin-Aktion | Auf der Leinwand |
@@ -58,7 +66,36 @@ Erkannt werden u. a. `Tisch 7`, `tisch7`, `T7`, `Tisch Nr. 7`, `Table #7`,
 `Tisch sieben` oder einfach `7`. Beträge wie `50 €` werden ignoriert. Ist die Angabe
 mehrdeutig oder fehlt sie, muss die Zahlung im Admin von Hand zugeordnet werden.
 
-## PayPal anbinden
+## Ko-fi anbinden (empfohlen)
+
+Gäste zahlen über eure Ko-fi-Seite per PayPal oder Karte. Das Geld geht direkt auf
+euer PayPal-Konto, Ko-fi meldet jede Zahlung sofort per Webhook an die App.
+
+1. Auf <https://ko-fi.com> ein Konto anlegen und PayPal als Zahlungsweg verknüpfen.
+2. **Tarif auf „Free“ umstellen.** Neue Konten starten mit „Standard“, das kostet 5 %
+   auch auf Trinkgelder. Bei „Free“ nimmt Ko-fi auf Trinkgelder nichts, PayPal-Gebühren
+   fallen trotzdem an.
+3. Den Preis pro „Kaffee“ auf 1 € setzen, dann kann jeder einen beliebigen Betrag geben.
+4. Die App muss aus dem Internet erreichbar sein. Läuft sie auf einem Laptop, z. B. mit
+   einem kostenlosen Cloudflare-Tunnel (gibt eine `https://….trycloudflare.com`-Adresse aus):
+   ```bash
+   cloudflared tunnel --url http://localhost:3000
+   ```
+   Achtung: Damit ist auch die Admin-Seite erreichbar, also ein starkes `ADMIN_TOKEN` setzen.
+5. In Ko-fi unter **Settings → API → Webhooks** als URL `https://<eure-adresse>/webhooks/kofi`
+   eintragen und das **Verification Token** als `KOFI_VERIFICATION_TOKEN` in `.env` übernehmen.
+6. Server neu starten und in den Ko-fi-Webhook-Einstellungen eine Testzahlung senden.
+   Sie sollte im Admin unter „Alle Zahlungen“ mit dem Tag „Ko-fi“ auftauchen. Ohne
+   Tischnummer landet sie unter „Ohne Tischnummer“.
+
+Gezählt werden nur Spenden (`Donation`) in EUR. Die Gäste schreiben ihre Tischnummer
+in die Nachricht. Auch als privat markierte Nachrichten kommen im Webhook an, prüft
+das aber einmal mit einer echten Testzahlung.
+
+Da Ko-fi-Zahlungen auch auf dem PayPal-Konto landen, bleibt die PayPal-Abfrage aus,
+sobald Ko-fi eingerichtet ist. Sonst würde jede Zahlung doppelt zählen.
+
+## PayPal direkt anbinden (Alternative)
 
 1. Unter <https://developer.paypal.com/dashboard/applications> eine REST-App anlegen.
 2. Bei der App die Berechtigung **Transaction Search** aktivieren.
@@ -78,6 +115,7 @@ Wichtig vorab:
 - `src/server.js`: Express + WebSocket, alle Admin-Endpunkte unter `/api/admin` (Header `x-admin-token`)
 - `src/scoring.js`: Berechnung der Rangliste (chronologisches Abspielen aller Zahlungen und Joker)
 - `src/parseTable.js`: Tischnummer aus dem Verwendungszweck
+- `src/kofi.js`: Ko-fi-Webhook auslesen und prüfen (`POST /webhooks/kofi`)
 - `src/paypal.js`: Abruf über die PayPal Transaction Search API
 - `data/state.json`: Persistenter Zustand, übersteht Neustarts
 - `public/`: Leinwand (`index.html`, Three.js) und Admin (`admin.html`) ohne Build-Schritt.

@@ -8,6 +8,7 @@ import { createStore } from './store.js';
 import { computeStandings, resolvedTableId } from './scoring.js';
 import { parseTable } from './parseTable.js';
 import { startPaypalPoller } from './paypal.js';
+import { readKofiBody, tokenMatches, toKofiPayment } from './kofi.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT || 3000);
@@ -18,7 +19,14 @@ if (!process.env.ADMIN_TOKEN) {
   console.warn('⚠️  ADMIN_TOKEN nicht gesetzt – Standardpasswort "hochzeit" aktiv.');
 }
 
-const paypalEnabled = Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET);
+const KOFI_TOKEN = process.env.KOFI_VERIFICATION_TOKEN || '';
+const paypalConfigured = Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET);
+// Ko-fi-Zahlungen landen ebenfalls auf dem PayPal-Konto. Liefen beide Quellen,
+// würde jede Zahlung doppelt zählen – deshalb hat Ko-fi Vorrang.
+const paypalEnabled = paypalConfigured && !KOFI_TOKEN;
+if (paypalConfigured && KOFI_TOKEN) {
+  console.warn('⚠️  Ko-fi und PayPal sind beide eingerichtet – PayPal-Abfrage bleibt aus, sonst zählen Zahlungen doppelt.');
+}
 
 const store = createStore(process.env.DATA_FILE || path.join(ROOT, 'data', 'state.json'), {
   tableCount: Number(process.env.TABLE_COUNT || 12),
@@ -69,6 +77,7 @@ function adminState() {
     payments: [...s.payments].sort((a, b) => b.time - a.time).map((p) => ({ ...p, tableId: resolvedTableId(p) })),
     jokers: s.jokers,
     paypal: { enabled: paypalEnabled, ...s.paypal },
+    kofi: { enabled: Boolean(KOFI_TOKEN), ...s.kofi },
   };
 }
 
@@ -136,6 +145,25 @@ app.use(express.static(path.join(ROOT, 'public')));
 app.use('/vendor/three', express.static(path.join(ROOT, 'node_modules', 'three')));
 
 app.get('/api/state', (_req, res) => res.json(publicState()));
+
+// Ko-fi meldet hier jede Zahlung (Webhook-URL in den Ko-fi-Einstellungen eintragen).
+// Antwortet immer schnell mit 200, wenn das Token stimmt, damit Ko-fi nicht erneut sendet.
+app.post('/webhooks/kofi', express.urlencoded({ extended: false }), (req, res) => {
+  if (!KOFI_TOKEN) return res.status(503).send('Ko-fi ist nicht eingerichtet (KOFI_VERIFICATION_TOKEN fehlt)');
+  let data;
+  try {
+    data = readKofiBody(req.body);
+  } catch {
+    return res.status(400).send('Ungültiger Ko-fi-Payload');
+  }
+  if (!tokenMatches(data.verification_token, KOFI_TOKEN)) return res.status(401).send('Falsches Verification Token');
+
+  store.update((s) => { s.kofi = { lastWebhook: Date.now(), lastType: data.type ?? null }; });
+  const payment = toKofiPayment(data);
+  if (payment) addPayments([payment]);
+  else console.log(`ℹ️  Ko-fi-Webhook ignoriert (Typ: ${data.type})`);
+  res.sendStatus(200);
+});
 
 const admin = express.Router();
 admin.use((req, res, next) => {
@@ -300,9 +328,10 @@ if (paypalEnabled) {
     onPayments: addPayments,
     onStatus: (status) => store.update((s) => { s.paypal = { ...s.paypal, ...status }; }),
   });
-} else {
-  console.log('ℹ️  Keine PayPal-Zugangsdaten – Simulationsmodus (Testzahlungen über /admin.html oder npm run simulate).');
+} else if (!KOFI_TOKEN) {
+  console.log('ℹ️  Weder Ko-fi noch PayPal eingerichtet – Simulationsmodus (Testzahlungen über /admin.html oder npm run simulate).');
 }
+if (KOFI_TOKEN) console.log(`💜 Ko-fi-Webhook aktiv: POST /webhooks/kofi`);
 
 server.listen(PORT, () => {
   console.log(`🎉 Leinwand: http://localhost:${PORT}/`);
