@@ -44,6 +44,7 @@ npm run simulate -- 20 2 --kofi
 | **Underdog-Boost** | Dezente Anzeige oben, der letzte Platz zählt x-fach |
 | Rangliste **verdecken / aufdecken** | Saal verschwimmt, beim Aufdecken 3-2-1, dann wachsen die Kerzen vom letzten bis zum ersten Platz |
 | **Live beenden** | Tische verschwinden, Siegertreppchen fährt hoch (3 → 2 → 1) mit goldener Kerze und Goldregen, danach Abschluss-Übersicht mit Gesamtbetrag und allen Plätzen |
+| **Barzahlung** eintragen (Tisch, Betrag, Name) | Zählt wie eine Spende, mit Animation am Tisch. Im Admin als „Bar“ markiert, mit Summe „davon bar“; bei Tippfehlern löschbar (Ko-fi-Zahlungen nicht) |
 | Zahlung **zuordnen** | Zahlungen ohne erkennbare Tischnummer landen unter „Ohne Tischnummer“ |
 | **Tische** benennen | z. B. `7: Die Trauzeugen` |
 

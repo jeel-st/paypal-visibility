@@ -122,3 +122,26 @@ summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
   border-radius: 8px;
   max-width: calc(100% - 32px);
 }
+
+/* Handy: Zahlungen als kompakte Karten statt breiter Tabelle, damit Tisch-Auswahl und Löschen sichtbar bleiben */
+@media (max-width: 600px) {
+  #payments tr:first-child:has(th), #unknown tr:first-child:has(th) { display: none; }
+  #payments tr, #unknown tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto 2.5rem;
+    grid-template-areas: "from from amount del" "time note table table";
+    align-items: center;
+    gap: 4px 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  #payments td, #unknown td { border: 0; padding: 0; }
+  #payments .time, #unknown .time { grid-area: time; color: var(--muted); font-size: 12px; }
+  #payments .from, #unknown .from { grid-area: from; white-space: normal; }
+  #payments .amount, #unknown .amount { grid-area: amount; font-weight: 600; }
+  #payments .note, #unknown .note { grid-area: note; min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 13px; }
+  #payments .table-cell, #unknown .table-cell { grid-area: table; justify-self: end; }
+  #payments .table-cell select, #unknown .table-cell select { max-width: 42vw; font-size: 13px; padding: 4px; }
+  #payments .del, #unknown .del { grid-area: del; }
+  #payments .del button, #unknown .del button { padding: 2px 10px; }
+}

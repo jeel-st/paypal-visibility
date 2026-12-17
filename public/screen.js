@@ -851,10 +851,10 @@ function renderFinaleUi(s) {
   const joined = standings.filter((x) => x.points > 0).length;
   const stats = [
     [`${fmt(s.totalEuros)} €`, 'für das Brautpaar'],
-    [fmt(s.paymentCount), s.paymentCount === 1 ? 'Überweisung' : 'Überweisungen'],
+    [fmt(s.paymentCount), s.paymentCount === 1 ? 'Spende' : 'Spenden'],
     [`${joined} von ${standings.length}`, 'Tischen haben mitgemacht'],
   ];
-  if (s.paymentCount > 0) stats.push([`${fmt(Math.round(s.totalEuros / s.paymentCount))} €`, 'im Schnitt pro Überweisung']);
+  if (s.paymentCount > 0) stats.push([`${fmt(Math.round(s.totalEuros / s.paymentCount))} €`, 'im Schnitt pro Spende']);
   $('finale-stats').replaceChildren(...stats.map(([value, label]) => {
     const d = document.createElement('div');
     d.className = 'stat';

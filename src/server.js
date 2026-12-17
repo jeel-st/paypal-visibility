@@ -117,7 +117,11 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({ type: 'state', state: publicState() }));
 });
 
-// ---------- Zahlungen aufnehmen (PayPal + Simulation) ----------
+// ---------- Zahlungen aufnehmen (Ko-fi, PayPal, Bar, Simulation) ----------
+
+// Nur von Hand eingetragene Zahlungen dürfen gelöscht werden. Ko-fi und PayPal sind echtes Geld
+// auf dem Konto; die lassen sich höchstens auf „kein Tisch“ setzen.
+const DELETABLE_SOURCES = new Set(['cash', 'simulation']);
 
 function addPayments(incoming) {
   const events = [];
@@ -128,9 +132,8 @@ function addPayments(incoming) {
       const payment = { ...p, parsedTableId: parseTable(p.note, tableIds()) };
       s.payments.push(payment);
       known.add(p.id);
-      if (payment.parsedTableId != null && payment.currency === 'EUR') {
-        events.push({ kind: 'payment', tableId: payment.parsedTableId });
-      }
+      const tableId = resolvedTableId(payment);
+      if (tableId != null && payment.currency === 'EUR') events.push({ kind: 'payment', tableId });
     }
   });
   if (events.length) changed(events);
@@ -188,6 +191,36 @@ admin.post('/simulate', (req, res) => {
     payer: String(req.body.payer || 'Testgast'),
     time: Date.now(),
   }]);
+  res.json(adminState());
+});
+
+// Barzahlung: Tisch kommt direkt aus der Auswahl im Admin, nicht aus einer Nachricht.
+admin.post('/cash', (req, res) => {
+  const amount = Number(req.body.amount);
+  const tableId = Number(req.body.tableId);
+  if (!(amount > 0) || amount > 100000) return res.status(400).json({ error: 'Bitte einen gültigen Betrag eingeben' });
+  if (!tableIds().includes(tableId)) return res.status(400).json({ error: 'Unbekannter Tisch' });
+  addPayments([{
+    id: `cash-${crypto.randomUUID()}`,
+    source: 'cash',
+    amount: Math.round(amount * 100) / 100,
+    currency: 'EUR',
+    note: '',
+    payer: String(req.body.payer || '').trim().slice(0, 80) || 'Barzahlung',
+    time: Date.now(),
+    manualTableId: tableId,
+  }]);
+  res.json(adminState());
+});
+
+admin.delete('/payments/:id', (req, res) => {
+  const payment = store.get().payments.find((p) => p.id === req.params.id);
+  if (!payment) return res.status(404).json({ error: 'Zahlung nicht gefunden' });
+  if (!DELETABLE_SOURCES.has(payment.source)) {
+    return res.status(403).json({ error: 'Nur Bar- und Testzahlungen lassen sich löschen' });
+  }
+  store.update((s) => { s.payments = s.payments.filter((p) => p.id !== payment.id); });
+  changed();
   res.json(adminState());
 });
 

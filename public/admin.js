@@ -2,7 +2,8 @@
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('de-DE', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
-const SOURCE_LABELS = { paypal: 'PayPal', kofi: 'Ko-fi' };
+const SOURCE_LABELS = { paypal: 'PayPal', kofi: 'Ko-fi', cash: 'Bar' };
+const DELETABLE = new Set(['cash', 'simulation']);
 let token = '';
 let data = null;
 
@@ -36,8 +37,10 @@ async function action(method, url, body, message) {
     data = await api(method, url, body);
     render();
     if (message) toast(message);
+    return true;
   } catch (err) {
     toast(`⚠️ ${err.message}`);
+    return false;
   }
 }
 
@@ -142,6 +145,9 @@ function render() {
   $('unknown-count').textContent = unknown.length || '';
   $('unknown').replaceChildren(...paymentRows(unknown));
   $('payments').replaceChildren(...paymentRows(data.payments));
+  const cash = data.payments.filter((p) => p.source === 'cash');
+  const cashSum = Math.round(cash.reduce((sum, p) => sum + p.amount, 0) * 100) / 100;
+  $('cash-total').textContent = cash.length ? `davon bar: ${fmt(cashSum)} €` : '';
 
   const textarea = $('tables-form').elements.tables;
   if (document.activeElement !== textarea) textarea.value = data.tables.map((t) => `${t.id}: ${t.name}`).join('\n');
@@ -150,16 +156,22 @@ function render() {
 function paymentRows(payments) {
   if (!payments.length) return [h('tr', {}, h('td', { class: 'muted' }, 'Keine Zahlungen'))];
   return [
-    h('tr', {}, h('th', {}, 'Zeit'), h('th', {}, 'Von'), h('th', { class: 'num' }, 'Betrag'), h('th', {}, 'Verwendungszweck'), h('th', {}, 'Tisch')),
+    h('tr', {}, h('th', {}, 'Zeit'), h('th', {}, 'Von'), h('th', { class: 'num' }, 'Betrag'), h('th', {}, 'Nachricht'), h('th', {}, 'Tisch'), h('th', {})),
     ...payments.map((p) => h('tr', {},
-      h('td', {}, new Date(p.time).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })),
-      h('td', {}, p.payer, ' ', h('span', { class: 'tag' }, SOURCE_LABELS[p.source] ?? 'Test')),
-      h('td', { class: 'num' }, `${fmt(p.amount)} ${p.currency === 'EUR' ? '€' : p.currency}`),
+      h('td', { class: 'time' }, new Date(p.time).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })),
+      h('td', { class: 'from' }, p.payer, ' ', h('span', { class: 'tag' }, SOURCE_LABELS[p.source] ?? 'Test')),
+      h('td', { class: 'num amount' }, `${fmt(p.amount)} ${p.currency === 'EUR' ? '€' : p.currency}`),
       h('td', { class: 'note' }, p.note || '—'),
-      h('td', {}, h('select', {
+      h('td', { class: 'table-cell' }, h('select', {
         onchange: (e) => action('POST', `/payments/${encodeURIComponent(p.id)}/assign`, { tableId: e.target.value }, 'Zugeordnet'),
       }, tableOptions(p.tableId, { allowNone: true })),
-      p.manualTableId !== undefined ? h('span', { class: 'tag' }, 'manuell') : null),
+      p.manualTableId !== undefined && p.source !== 'cash' ? h('span', { class: 'tag' }, 'manuell') : null),
+      h('td', { class: 'del' }, DELETABLE.has(p.source) ? h('button', {
+        class: 'secondary', title: 'Löschen', 'aria-label': 'Zahlung löschen',
+        onclick: () => {
+          if (confirm(`${fmt(p.amount)} € von ${p.payer} löschen?`)) action('DELETE', `/payments/${encodeURIComponent(p.id)}`, null, 'Zahlung gelöscht');
+        },
+      }, '✕') : null),
     )),
   ];
 }
@@ -177,6 +189,11 @@ onSubmit('hh-form', (f) => action('POST', '/happy-hour', { minutes: Number(f.min
 $('hh-stop').addEventListener('click', () => action('POST', '/happy-hour/stop', null, 'Happy Hour beendet'));
 onSubmit('ud-form', (f) => action('POST', '/underdog', { enabled: !data.underdog, multiplier: Number(f.multiplier) }));
 onSubmit('joker-form', (f) => action('POST', '/jokers', { tableId: Number(f.tableId), points: Number(f.points), label: f.label }, 'Joker vergeben'));
+onSubmit('cash-form', async (f) => {
+  const table = data.tables.find((t) => t.id === Number(f.tableId))?.name ?? f.tableId;
+  const ok = await action('POST', '/cash', { tableId: Number(f.tableId), amount: Number(f.amount), payer: f.payer }, `${fmt(Number(f.amount))} € bar für ${table} eingetragen`);
+  if (ok) { $('cash-form').elements.amount.value = ''; $('cash-form').elements.payer.value = ''; }
+});
 onSubmit('sim-form', (f) => action('POST', '/simulate', { payer: f.payer, amount: Number(f.amount), note: f.note }, 'Testzahlung eingegangen'));
 
 onSubmit('tables-form', (f) => {
